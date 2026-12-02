@@ -39,6 +39,17 @@
         </property>
        </widget>
       </item>
+      <item>
+       <widget class="QPushButton" name="generateCodeButton">
+        <property name="styleSheet">
+         <string notr="true">
+background-color: rgb(170, 170, 255);</string>
+        </property>
+        <property name="text">
+         <string>Генерировать код</string>
+        </property>
+       </widget>
+      </item>
      </layout>
     </item>
    </layout>

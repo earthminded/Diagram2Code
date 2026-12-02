@@ -1,10 +1,12 @@
 import sys
-from PyQt6.QtWidgets import QApplication, QMainWindow, QListWidgetItem, QWidget, QHBoxLayout, QLabel, QPushButton, QTreeWidgetItem
+from PyQt6.QtWidgets import QApplication, QMainWindow, QListWidgetItem, QMessageBox, QWidget, QHBoxLayout, QLabel, QPushButton, QTreeWidgetItem
 from PyQt6.QtCore import Qt
 from ui_mainwindow import Ui_MainWindow
 from PyQt6.QtGui import QIcon
 from model import DiagramModel
 from canvas import NodeRectItem, ClassEditorDialog
+from codeGenerator import AttributeSpec, OperationSpec, ClassSpec, createGeneratorRegistry
+from codeGenDialog import CodeGenerationDialog
 
 class MainWindow(QMainWindow):
     """
@@ -35,6 +37,9 @@ class MainWindow(QMainWindow):
         self.model.nodeDeleted.connect(self.onNodeDeleted)
         self.model.nodeUpdated.connect(self.onNodeUpdated)
         self.model.modelCleared.connect(self.onModelCleared)
+
+        self.codeGenerators = createGeneratorRegistry()
+        self.ui.generateCodeButton.clicked.connect(self.openCodeGenerationDialog)
 
     def onNodeAdded(self, nodeId, nodeType, name, x, y):
         """
@@ -140,6 +145,47 @@ class MainWindow(QMainWindow):
             if index != -1:
                 self.ui.classTree.takeTopLevelItem(index)
 
+    def buildClassSpecs(self) -> list[ClassSpec]:
+            specs: list[ClassSpec] = []
+            for nodeId, node in self.model.nodes.items():
+                attrs = [
+                    AttributeSpec(
+                        vis=attr.get("vis", "-"),
+                        name=attr.get("name", "unnamed"),
+                        attrType=attr.get("type", "Any"),
+                    )
+                    for attr in node.attributes
+                ]
+                ops = [
+                    OperationSpec(
+                        vis=op.get("vis", "-"),
+                        name=op.get("name", "unnamed"),
+                        params=op.get("params", "()"),
+                        returnType=op.get("type", "void"),
+                        doc=op.get("doc", ""),
+                    )
+                    for op in node.operations
+                ]
+                specs.append(
+                    ClassSpec(
+                        nodeId=nodeId,
+                        nodeType=node.nodeType,
+                        name=node.name,
+                        documentation=node.documentation,
+                        attributes=attrs,
+                        operations=ops,
+                    )
+                )
+            return specs
+
+    def openCodeGenerationDialog(self):
+        classSpecs = self.buildClassSpecs()
+        if not classSpecs:
+            QMessageBox.information(self, "Генерация кода", "На диаграмме пока нет классов.")
+            return
+
+        dialog = CodeGenerationDialog(classSpecs, self.codeGenerators, self)
+        dialog.exec()
 
     def onModelCleared(self):
         """
@@ -152,6 +198,8 @@ class MainWindow(QMainWindow):
         if self.ui.canvas.scene(): self.ui.canvas.scene().clear()
         self.ui.classTree.clear()
         self.treeItems.clear()
+        self.model.availableTypes = ["int", "float", "double", "string", "bool", "void", "char"]
+        self.model.classTypeMap.clear()
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)

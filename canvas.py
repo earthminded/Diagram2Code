@@ -2,8 +2,36 @@ from PyQt6.QtWidgets import (QGraphicsView, QGraphicsScene, QGraphicsRectItem, Q
                              QDialog, QVBoxLayout, QHBoxLayout, QComboBox, QPushButton, QTableWidget, QTableWidgetItem, 
                              QTabWidget, QWidget, QLabel, QTextEdit, QLineEdit, QGraphicsLineItem, QGraphicsPixmapItem, QMessageBox)
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QPixmap, QPen
+from PyQt6.QtGui import QPixmap, QPen, QIcon
 
+class MethodDocDialog(QDialog):
+    """
+    Окно многострочного редактирования документации метода
+    """
+    def __init__(self, methodName, currentDoc, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Документация метода: {methodName}")
+        self.resize(450, 280)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Документация операции:"))
+
+        self.docEdit = QTextEdit()
+        self.docEdit.setPlainText(currentDoc)
+        layout.addWidget(self.docEdit)
+
+        btnLayout = QHBoxLayout()
+        btnOk = QPushButton("Сохранить")
+        btnCancel = QPushButton("Отмена")
+        btnOk.clicked.connect(self.accept)
+        btnCancel.clicked.connect(self.reject)
+        btnLayout.addWidget(btnOk)
+        btnLayout.addWidget(btnCancel)
+        layout.addLayout(btnLayout)
+
+    def getDocText(self):
+        return self.docEdit.toPlainText()
+    
 class ClassEditorDialog(QDialog):
     """
     Окно редактирования класса
@@ -27,6 +55,14 @@ class ClassEditorDialog(QDialog):
 
         self.classCombo.currentIndexChanged.connect(self.onClassSwitched)
         topLayout.addWidget(self.classCombo)
+
+        self.renameClassBtn = QPushButton()
+        self.renameClassBtn.setIcon(QIcon("rename.png"))
+        self.renameClassBtn.setFixedSize(26, 26)
+        self.renameClassBtn.setToolTip("Переименовать класс")
+        self.renameClassBtn.clicked.connect(self.openRenameClassDialog)
+        topLayout.addWidget(self.renameClassBtn)
+        
         mainLayout.addLayout(topLayout)
 
         self.tabs = QTabWidget()
@@ -51,8 +87,8 @@ class ClassEditorDialog(QDialog):
         # Вкладка Операции
         self.opWidget = QWidget()
         opLayout = QVBoxLayout(self.opWidget)
-        self.opTable = QTableWidget(0, 4)
-        self.opTable.setHorizontalHeaderLabels(["Видимость", "Имя метода", "Параметры ()", "Возвращаемый тип"])
+        self.opTable = QTableWidget(0, 5)
+        self.opTable.setHorizontalHeaderLabels(["Видимость", "Имя метода", "Параметры ()", "Возвращаемый тип", "Документация"])
         opLayout.addWidget(self.opTable)
         
         opBtnLayout = QHBoxLayout()
@@ -97,6 +133,23 @@ class ClassEditorDialog(QDialog):
 
         self.loadClassData(self.currentNodeId)
 
+    def createDocButton(self, row, docText=""):
+        btn = QPushButton("Добавить" if not docText.strip() else "Изменить")
+        btn.setProperty("docText", docText)
+        btn.clicked.connect(lambda checked=False, r=row, b=btn: self.openMethodDoc(r, b))
+        return btn
+
+    def openMethodDoc(self, row, btn):
+        nameItem = self.opTable.item(row, 1)
+        methodName = nameItem.text().strip() if nameItem and nameItem.text().strip() else f"method{row + 1}"
+        currentDoc = btn.property("docText") or ""
+
+        dialog = MethodDocDialog(methodName, currentDoc, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            newDoc = dialog.getDocText()
+            btn.setProperty("docText", newDoc)
+            btn.setText("Добавить" if not newDoc.strip() else "Изменить")
+
     def loadClassData(self, nodeId):
         node = self.model.nodes.get(nodeId)
         if not node: return
@@ -110,7 +163,7 @@ class ClassEditorDialog(QDialog):
             
             visCombo = QComboBox()
             visCombo.addItems(["+", "-", "#"])
-            visCombo.setCurrentText(attr.get('vis', '+'))
+            visCombo.setCurrentText(attr.get('vis', '-'))
             self.attrTable.setCellWidget(row, 0, visCombo)
 
             self.attrTable.setItem(row, 1, QTableWidgetItem(attr.get('name', '')))
@@ -126,19 +179,23 @@ class ClassEditorDialog(QDialog):
             
             visCombo = QComboBox()
             visCombo.addItems(["+", "-", "#"])
-            visCombo.setCurrentText(op.get('vis', '+'))
+            visCombo.setCurrentText(op.get('vis', '-'))
             self.opTable.setCellWidget(row, 0, visCombo)
 
             self.opTable.setItem(row, 1, QTableWidgetItem(op.get('name', '')))
             
             params = op.get('params', '()')
-            if not params.startswith('('): params = f"({params})"
+            if not params.startswith('('): 
+                params = f"({params})"
             self.opTable.setItem(row, 2, QTableWidgetItem(params))
 
             typeCombo = QComboBox()
             typeCombo.addItems(self.model.availableTypes)
             typeCombo.setCurrentText(op.get('type', 'void'))
             self.opTable.setCellWidget(row, 3, typeCombo)
+
+            opDoc = op.get('doc', '')
+            self.opTable.setCellWidget(row, 4, self.createDocButton(row, opDoc))
 
         self.docTextEdit.setPlainText(node.documentation)
 
@@ -154,15 +211,22 @@ class ClassEditorDialog(QDialog):
         
         visCombo = QComboBox()
         visCombo.addItems(["+", "-", "#"])
+        visCombo.setCurrentText("-")
         table.setCellWidget(row, 0, visCombo)
 
-        table.setItem(row, 1, QTableWidgetItem("newField" if not isOp else "newMethod"))
-        
+        defaultName = (
+    self.model.getNextAttrName(self.currentNodeId)
+    if not isOp
+    else self.model.getNextOpName(self.currentNodeId)
+)
+        table.setItem(row, 1, QTableWidgetItem(defaultName))
+
         if isOp:
             table.setItem(row, 2, QTableWidgetItem("()"))
             typeCombo = QComboBox()
             typeCombo.addItems(self.model.availableTypes)
             table.setCellWidget(row, 3, typeCombo)
+            table.setCellWidget(row, 4, self.createDocButton(row, ""))
         else:
             typeCombo = QComboBox()
             typeCombo.addItems(self.model.availableTypes)
@@ -181,10 +245,24 @@ class ClassEditorDialog(QDialog):
             self.loadClassData(self.currentNodeId)
             QMessageBox.information(self, "Успех", f"Тип '{newType}' добавлен в глобальную коллекцию!")
 
+    def openRenameClassDialog(self):
+        node = self.model.nodes.get(self.currentNodeId)
+        if not node:
+            return
+
+        newName, ok = QInputDialog.getText(self, "Переименование класса", "Новое имя класса:", text=node.name)
+        newName = newName.strip()
+        if ok and newName:
+            self.model.renameNode(self.currentNodeId, newName)
+            currentIdx = self.classCombo.currentIndex()
+            if currentIdx >= 0:
+                self.classCombo.setItemText(currentIdx, f"[{node.nodeType}] {newName}")
+
     def saveAndClose(self):
         attributes = []
         for r in range(self.attrTable.rowCount()):
-            vis = self.attrTable.cellWidget(r, 0).currentText()
+            visCombo = self.attrTable.cellWidget(r, 0)
+            vis = visCombo.currentText() if visCombo else "-"
             nameItem = self.attrTable.item(r, 1)
             name = nameItem.text().strip() if nameItem else "unnamed"
             typeCombo = self.attrTable.cellWidget(r, 2)
@@ -193,20 +271,25 @@ class ClassEditorDialog(QDialog):
 
         operations = []
         for r in range(self.opTable.rowCount()):
-            vis = self.opTable.cellWidget(r, 0).currentText()
+            visCombo = self.opTable.cellWidget(r, 0)
+            vis = visCombo.currentText() if visCombo else "-"
             nameItem = self.opTable.item(r, 1)
             name = nameItem.text().strip() if nameItem else "unnamed"
-            
+
             paramItem = self.opTable.item(r, 2)
             params = paramItem.text().strip() if paramItem else "()"
-            if not params.startswith('('): params = f"({params})"
+            if not params.startswith('('):
+                params = f"({params})"
 
             typeCombo = self.opTable.cellWidget(r, 3)
             typeVal = typeCombo.currentText() if typeCombo else "void"
-            operations.append({'vis': vis, 'name': name, 'params': params, 'type': typeVal})
+
+            docBtn = self.opTable.cellWidget(r, 4)
+            opDoc = docBtn.property("docText") if docBtn is not None else ""
+
+            operations.append({'vis': vis, 'name': name, 'params': params, 'type': typeVal, 'doc': opDoc})
 
         documentation = self.docTextEdit.toPlainText()
-
         self.model.updateClassData(self.currentNodeId, attributes, operations, documentation)
         self.accept()
         
@@ -281,7 +364,7 @@ class NodeRectItem(QGraphicsRectItem):
         """
         Обновляет текст внутри класса
         """
-        self.textItem.setPlainText(newName)
+        self.nameItem.setPlainText(newName)
 
     def updateContent(self, attributes, operations):
         """

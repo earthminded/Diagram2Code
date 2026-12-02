@@ -30,6 +30,11 @@ class Ui_MainWindow(object):
         self.clearButton = QtWidgets.QPushButton(parent=self.centralwidget)
         self.clearButton.setObjectName("clearButton")
         self.verticalLayout.addWidget(self.clearButton)
+        self.generateCodeButton = QtWidgets.QPushButton(parent=self.centralwidget)
+        self.generateCodeButton.setStyleSheet("\n"
+"background-color: rgb(170, 170, 255);")
+        self.generateCodeButton.setObjectName("generateCodeButton")
+        self.verticalLayout.addWidget(self.generateCodeButton)
         self.horizontalLayout.addLayout(self.verticalLayout)
         self.horizontalLayout.setStretch(0, 3)
         self.horizontalLayout.setStretch(1, 1)
@@ -60,6 +65,7 @@ class Ui_MainWindow(object):
         _translate = QtCore.QCoreApplication.translate
         MainWindow.setWindowTitle(_translate("MainWindow", "MainWindow"))
         self.clearButton.setText(_translate("MainWindow", "Очистить поле"))
+        self.generateCodeButton.setText(_translate("MainWindow", "Генерировать код"))
         self.toolBar.setWindowTitle(_translate("MainWindow", "toolBar"))
         self.actionAddNode.setText(_translate("MainWindow", "Добавить класс"))
 from canvas import CanvasView
